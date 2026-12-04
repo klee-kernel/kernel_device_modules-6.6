@@ -25,6 +25,9 @@ static struct timer_list timesync_timer;
 static struct work_struct timesync_work;
 static struct wakeup_source *wakeup_src;
 
+/* Offset refresh cadence while the host is running. */
+#define TIMESYNC_PERIOD_MS 60000
+
 /* arch counter is 13M, mult is 161319385, shift is 21 */
 static inline int64_t arch_counter_to_ns(int64_t cyc)
 {
@@ -206,7 +209,8 @@ void timesync_filter_exit(struct timesync_filter *filter)
 
 void timesync_start(void)
 {
-	mod_timer(&timesync_timer, jiffies + msecs_to_jiffies(10000));
+	mod_timer(&timesync_timer,
+		  jiffies + msecs_to_jiffies(TIMESYNC_PERIOD_MS));
 }
 
 void timesync_stop(void)
@@ -219,18 +223,20 @@ void timesync_resume(void)
 	pr_info("host resume boottime %lld\n", ktime_get_boottime_ns());
 	WRITE_ONCE(timesync_suspend_flag, false);
 	timesync_comm_with();
+	timesync_start();
 }
 
 void timesync_suspend(void)
 {
 	pr_info("host suspend boottime %lld\n", ktime_get_boottime_ns());
 	WRITE_ONCE(timesync_suspend_flag, true);
+	timesync_stop();
 }
 
 int timesync_init(void)
 {
 	INIT_WORK(&timesync_work, timesync_work_func);
-	timer_setup(&timesync_timer, timesync_timer_func, 0);
+	timer_setup(&timesync_timer, timesync_timer_func, TIMER_DEFERRABLE);
 	wakeup_src = wakeup_source_register(NULL, "timesync");
 	if (!wakeup_src) {
 		pr_err("timesync wakeup source init fail\n");
