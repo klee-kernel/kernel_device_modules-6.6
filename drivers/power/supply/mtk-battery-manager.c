@@ -38,6 +38,9 @@
 //#define BM_USE_ALARM_TIMER
 #define BM_USE_HRTIMER
 
+/* Gauge refresh cadence while the battery manager is awake. */
+#define BM_POLL_INTERVAL_SEC 30
+
 struct tag_bootmode {
 	u32 size;
 	u32 tag;
@@ -822,11 +825,11 @@ static int battery_manager_routine_thread(void *arg)
 
 		time_now  = ktime_get_boottime();
 		tmp_time_now  = ktime_to_timespec64(time_now);
-		end_time.tv_sec = tmp_time_now.tv_sec + 10;
+		end_time.tv_sec = tmp_time_now.tv_sec + BM_POLL_INTERVAL_SEC;
 		end_time.tv_nsec = tmp_time_now.tv_nsec;
 		bm->endtime = end_time;
 #ifdef BM_USE_HRTIMER
-		ktime = ktime_set(10, 0);
+		ktime = ktime_set(BM_POLL_INTERVAL_SEC, 0);
 		hrtimer_start(&bm->bm_hrtimer, ktime, HRTIMER_MODE_REL);
 #endif
 #ifdef BM_USE_ALARM_TIMER
@@ -869,7 +872,7 @@ void battery_manager_thread_hrtimer_init(struct mtk_battery_manager *bm)
 {
 	ktime_t ktime;
 
-	ktime = ktime_set(10, 0);
+	ktime = ktime_set(BM_POLL_INTERVAL_SEC, 0);
 	hrtimer_init(&bm->bm_hrtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	bm->bm_hrtimer.function = battery_manager_thread_hrtimer_func;
 	hrtimer_start(&bm->bm_hrtimer, ktime, HRTIMER_MODE_REL);
@@ -970,7 +973,7 @@ void battery_manager_thread_alarm_init(struct mtk_battery_manager *bm)
 {
 	ktime_t ktime;
 
-	ktime = ktime_set(10, 0);
+	ktime = ktime_set(BM_POLL_INTERVAL_SEC, 0);
 	alarm_init(&bm->bm_alarmtimer, ALARM_BOOTTIME,
 		battery_manager_thread_alarm_func);
 	alarm_start(&bm->bm_alarmtimer, ktime);
