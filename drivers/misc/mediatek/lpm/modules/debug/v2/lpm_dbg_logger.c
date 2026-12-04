@@ -574,11 +574,13 @@ static ssize_t lpm_logger_debugfs_write(char *FromUserBuf,
 		unsigned int val = 0;
 
 		if (!kstrtouint(FromUserBuf, 10, &val)) {
-			if (val == 0)
+			if (val == 0) {
 				lpm_timer_stop(&lpm_log_timer.tm);
-			else
+			} else {
 				lpm_timer_interval_update(
 						&lpm_log_timer.tm, val);
+				lpm_timer_start(&lpm_log_timer.tm);
+			}
 		}
 	}
 
@@ -898,7 +900,10 @@ int lpm_logger_init(void)
 	lpm_timer_init(&lpm_log_timer.tm, LPM_TIMER_REPEAT);
 	lpm_timer_interval_update(&lpm_log_timer.tm,
 					LPM_LOG_DEFAULT_MS);
-	lpm_timer_start(&lpm_log_timer.tm);
+	/*
+	 * The snapshot only collects diagnostics; keep it stopped until a
+	 * debug session writes a non-zero interval to logger/interval.
+	 */
 
 	lpm_logger_workqueue = create_singlethread_workqueue("LPM_LOG_WQ");
 	if (!lpm_logger_workqueue)
