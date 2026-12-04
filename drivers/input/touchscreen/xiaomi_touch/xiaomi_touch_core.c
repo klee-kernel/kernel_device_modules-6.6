@@ -3183,12 +3183,14 @@ static ssize_t thp_disconnect_type_store(struct device *dev,
 	if (!touch_pdata)
 		return -ENOMEM;
 	touch_data = touch_pdata->touch_data[0];
-	if (count > MAX_BUF_SIZE) {
-		mi_ts_err("memory out of range:%d\n", (int)count);
-		return count;
+	if (count >= MAX_BUF_SIZE) {
+		mi_ts_err("memory out of range:%zu\n", count);
+		return -EINVAL;
 	}
-	mi_ts_info("buf:%s, size:%d\n", buf, (int)count);
+	mi_ts_info("buf:%.*s, size:%zu\n", (int)count, buf, count);
+	memset(touch_data->thp_disconnect_type, 0, MAX_BUF_SIZE);
 	memcpy(touch_data->thp_disconnect_type, buf, count);
+	touch_data->thp_disconnect_type[count] = '\0';
 	sysfs_notify(&xiaomi_touch_dev.dev->kobj, NULL, "touch_thp_disconnect_type");
 	return count;
 }
@@ -3196,11 +3198,13 @@ static ssize_t thp_disconnect_type_show(struct device *dev,
 			struct device_attribute *attr, char *buf)
 {
 	struct xiaomi_touch_interface *touch_data = NULL;
-	int len;
+	size_t len;
 	if (!touch_pdata)
 		return -ENOMEM;
 	touch_data = touch_pdata->touch_data[0];
-	len = strlen(touch_data->thp_disconnect_type);
+	len = strnlen(touch_data->thp_disconnect_type, MAX_BUF_SIZE);
+	if (len > PAGE_SIZE)
+		len = PAGE_SIZE;
 	memcpy(buf, touch_data->thp_disconnect_type, len);
 	return len;
 }
@@ -3864,23 +3868,20 @@ static ssize_t tp_hal_version_read(struct file *file, char __user *buf,
 			size_t count, loff_t *pos)
 {
 	struct xiaomi_touch_interface *touch_data = NULL;
-	int cnt = 0;
-	int ret = 0;
+	size_t cnt;
 	if (!touch_pdata) {
 		return -ENOMEM;
 	}
 	if (*pos != 0)
 		return 0;
 	touch_data = touch_pdata->touch_data[0];
-	cnt = strlen(touch_data->tp_hal_version);
-	if ((ret = copy_to_user(buf, touch_data->tp_hal_version, cnt))) {
+	cnt = strnlen(touch_data->tp_hal_version, TP_VERSION_SIZE);
+	if (cnt > count)
+		cnt = count;
+	if (copy_to_user(buf, touch_data->tp_hal_version, cnt))
 		return -EFAULT;
-	}
 	*pos += cnt;
-	if (ret != 0)
-		return 0;
-	else
-		return cnt;
+	return cnt;
 }
 static ssize_t tp_hal_version_write(struct file *file, const char __user *buf,
 			size_t count, loff_t *pos)
@@ -3891,8 +3892,12 @@ static ssize_t tp_hal_version_write(struct file *file, const char __user *buf,
 		return -ENOMEM;
 	}
 	touch_data = touch_pdata->touch_data[0];
+	if (count >= TP_VERSION_SIZE) {
+		retval = -EINVAL;
+		goto out;
+	}
 	memset(touch_data->tp_hal_version, 0x00, TP_VERSION_SIZE);
-	if (count < TP_VERSION_SIZE && copy_from_user(touch_data->tp_hal_version, buf, count)) {
+	if (copy_from_user(touch_data->tp_hal_version, buf, count)) {
 		retval = -EFAULT;
 		goto out;
 	}
