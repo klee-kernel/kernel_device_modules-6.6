@@ -573,14 +573,13 @@ static ssize_t nvt_irq_write(struct file *file, const char __user *buffer,size_t
 {
 	char temp_buff[128] = { 0 };
 	uint32_t pdata =1;
-	if(!buffer){
+	if (!buffer || count == 0 || count > sizeof(temp_buff))
 		return -EINVAL;
-	}
 	if (copy_from_user(temp_buff, buffer, count - 1)) {
 		NVT_ERR("copy from user error!\n");
 		return -EFAULT;
 	}
-	if (sscanf(temp_buff, "%d", &pdata)) {
+	if (sscanf(temp_buff, "%u", &pdata)) {
 		if (pdata == 1) {
 			nvt_irq_enable(true);
 		} else {
@@ -1333,6 +1332,8 @@ static ssize_t aftersale_selftest_write(struct file *file, const char __user *bu
 				size_t count, loff_t *ppos)
 {
 	char temp_buf[20] = {0};
+	if (count == 0 || count >= sizeof(temp_buf))
+		return -EINVAL;
 	if (copy_from_user(temp_buf, buf, count)) {
 		return count;
 	}
@@ -1449,8 +1450,9 @@ static ssize_t nvt_recovery_proc_read(struct file *file, char __user *buf,
 	char output[64] = { 0 };
 	u16 value = 0;
 	int len;
+	size_t copy_len;
 
-	/* Preserve stock's shared alternating-read flag and fixed-size copy. */
+	/* Preserve stock's shared alternating-read flag; clamp to caller's count. */
 	if (node->read_finished) {
 		node->read_finished = false;
 		return 0;
@@ -1465,9 +1467,12 @@ static ssize_t nvt_recovery_proc_read(struct file *file, char __user *buf,
 	mutex_unlock(&ts->lock);
 	len = snprintf(output, sizeof(output), "%s: %d\n",
 		       node->label, (s16)value);
-	if (copy_to_user(buf, output, sizeof(output)))
+	if (len < 0)
+		return len;
+	copy_len = (size_t)len < count ? (size_t)len : count;
+	if (copy_to_user(buf, output, copy_len))
 		return -EFAULT;
-	return len;
+	return copy_len;
 }
 
 static ssize_t nvt_recovery_proc_write(struct file *file, const char __user *buf,
@@ -1535,7 +1540,7 @@ int32_t nvt_extra_proc_init(void)
 	}
 
 /* P16 code for HQFEAT-94217 by liaoxianguo at 2025/3/24 start */
-	NVT_proc_irq_entry = proc_create(NVT_IRQ, 0222, NULL,&nvt_irq_fops);
+	NVT_proc_irq_entry = proc_create(NVT_IRQ, 0200, NULL,&nvt_irq_fops);
 	if (NVT_proc_irq_entry == NULL) {
 		NVT_ERR("create proc/%s Failed!\n", NVT_IRQ);
 		return -ENOMEM;
@@ -1568,7 +1573,7 @@ int32_t nvt_extra_proc_init(void)
 		NVT_LOG("create proc/%s Succeeded!\n", NVT_DIFF);
 	}
 /*P16 code for BUGP16-8418 by xiongdejun at 2025/7/15 start*/
-	NVT_proc_fw_debug_info_switch_entry = proc_create(NVT_FW_DEBUG_INFO_SWITCH, 0666, NULL, &nvt_fw_debug_info_switch_fops);
+	NVT_proc_fw_debug_info_switch_entry = proc_create(NVT_FW_DEBUG_INFO_SWITCH, 0600, NULL, &nvt_fw_debug_info_switch_fops);
 	if (NVT_proc_fw_debug_info_switch_entry == NULL) {
 		NVT_ERR("create proc/%s Failed!\n", NVT_FW_DEBUG_INFO_SWITCH);
 		return -ENOMEM;
@@ -1588,7 +1593,7 @@ int32_t nvt_extra_proc_init(void)
 	}
 /*P16 code for HQFEAT-89693 by xiongdejun at 2025/3/24 end*/
 /*P16 code for HQFEAT-89815 by liaoxianguo at 2025/4/1 start*/
-NVT_proc_pocket_palm_switch_entry = proc_create(NVT_POCKET_PALM_SWITCH, 0666, NULL,&nvt_pocket_palm_switch_fops);
+NVT_proc_pocket_palm_switch_entry = proc_create(NVT_POCKET_PALM_SWITCH, 0600, NULL,&nvt_pocket_palm_switch_fops);
 	if (NVT_proc_pocket_palm_switch_entry == NULL) {
 		NVT_ERR("create proc/%s Failed!\n", NVT_POCKET_PALM_SWITCH);
 		return -ENOMEM;
@@ -1597,7 +1602,7 @@ NVT_proc_pocket_palm_switch_entry = proc_create(NVT_POCKET_PALM_SWITCH, 0666, NU
 	}
 /*P16 code for HQFEAT-89815 by liaoxianguo at 2025/4/1 end*/
 /*P16 code for HQFEAT-94432 by liaoxianguo at 2025/3/27 start*/
-	NVT_proc_gesture_switch_entry = proc_create(NVT_GESTURE_SWITCH, 0666, NULL, &nvt_gesture_switch_fops);
+	NVT_proc_gesture_switch_entry = proc_create(NVT_GESTURE_SWITCH, 0600, NULL, &nvt_gesture_switch_fops);
 	if (NVT_proc_gesture_switch_entry == NULL) {
 		NVT_ERR("create proc/%s Failed!\n", NVT_GESTURE_SWITCH);
 		return -ENOMEM;
@@ -1606,7 +1611,7 @@ NVT_proc_pocket_palm_switch_entry = proc_create(NVT_POCKET_PALM_SWITCH, 0666, NU
 	}
 /*P16 code for HQFEAT-94432 by liaoxianguo at 2025/3/27 end*/
 /*P16 code for HQFEAT-88864 by xiongdejun at 2025/4/2 start*/
-	NVT_proc_edge_reject_switch_entry = proc_create(NVT_EDGE_REJECT_SWITCH, 0666, NULL, &nvt_edge_reject_switch_fops);
+	NVT_proc_edge_reject_switch_entry = proc_create(NVT_EDGE_REJECT_SWITCH, 0600, NULL, &nvt_edge_reject_switch_fops);
 	if (NVT_proc_edge_reject_switch_entry == NULL) {
 		NVT_ERR("create proc/%s Failed!\n", NVT_EDGE_REJECT_SWITCH);
 		return -ENOMEM;
@@ -1624,7 +1629,7 @@ NVT_proc_pocket_palm_switch_entry = proc_create(NVT_POCKET_PALM_SWITCH, 0666, NU
 	}
 /*P16 code for HQFEAT-89652 by liuyupei at 2025/4/8 end*/
 /* P16 code for HQFEAT-90108 by liuyupei at 2025/4/1 start */
-	NVT_proc_charger_switch_entry = proc_create(NVT_CHARGER_SWITCH, 0666, NULL, &nvt_charger_switch_fops);
+	NVT_proc_charger_switch_entry = proc_create(NVT_CHARGER_SWITCH, 0600, NULL, &nvt_charger_switch_fops);
 	if (NVT_proc_charger_switch_entry == NULL) {
 		NVT_ERR("create proc/%s Failed!\n", NVT_CHARGER_SWITCH);
 		return -ENOMEM;
@@ -1651,7 +1656,7 @@ NVT_proc_pocket_palm_switch_entry = proc_create(NVT_POCKET_PALM_SWITCH, 0666, NU
 	}
 /* P16 code for HQFEAT-89782 by p-zhangyundan at 2025/4/30 end */
 /*P16 bug fot BUGP16-11893 by xiongdejun at 2025/8/25 start*/
-	NVT_debug_info_entry = proc_create(NONTHP_TOUCH_NODE, 0666, NULL, &nvt_debug_info_fops);
+	NVT_debug_info_entry = proc_create(NONTHP_TOUCH_NODE, 0600, NULL, &nvt_debug_info_fops);
 	if (NVT_debug_info_entry == NULL) {
 		NVT_ERR("create proc/%s Failed!\n", NONTHP_TOUCH_NODE);
 		return -ENOMEM;
@@ -1667,7 +1672,7 @@ NVT_proc_pocket_palm_switch_entry = proc_create(NVT_POCKET_PALM_SWITCH, 0666, NU
 		else if (!nvt_recovery_procs[i].max_write)
 			ops = &nvt_htc_read_only_ops;
 		nvt_recovery_procs[i].entry = proc_create_data(nvt_recovery_procs[i].name,
-				0666, NULL, ops, &nvt_recovery_procs[i]);
+				0600, NULL, ops, &nvt_recovery_procs[i]);
 		if (!nvt_recovery_procs[i].entry) {
 			while (i--) {
 				proc_remove(nvt_recovery_procs[i].entry);
