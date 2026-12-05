@@ -143,7 +143,7 @@ static int scp_logger_wakeup_handler(unsigned int id, void *prdata, void *data,
  * @param len:  data length
  * @return:     length of log
  */
-static size_t scp_A_get_last_log(size_t b_len)
+static __maybe_unused size_t scp_A_get_last_log(size_t b_len)
 {
 	size_t ret = 0;
 	int scp_awake_flag;
