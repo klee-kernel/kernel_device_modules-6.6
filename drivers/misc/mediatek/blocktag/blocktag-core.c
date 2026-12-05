@@ -110,6 +110,10 @@ struct mtk_blocktag *mtk_btag_find_by_type(
 /* pid logger: page loger*/
 unsigned long long mtk_btag_system_dram_size;
 struct page_pidlogger *mtk_btag_pagelogger;
+/* Page->PID logging walks every bio segment; keep it opt-in. */
+static bool btag_pagelogger_enabled;
+module_param_named(pagelogger, btag_pagelogger_enabled, bool, 0644);
+MODULE_PARM_DESC(pagelogger, "Track owner PID for every page (default 0)");
 
 static size_t mtk_btag_seq_pidlog_usedmem(char **buff, unsigned long *size,
 	struct seq_file *seq)
@@ -865,6 +869,9 @@ short mtk_btag_page_pidlog_get(struct page *p)
 	struct page_pidlogger *ppl;
 	unsigned long idx;
 
+	if (!btag_pagelogger_enabled)
+		return 0;
+
 	/* we do lockless operation here to favor performance */
 	idx = mtk_btag_pidlog_index(p);
 	if (idx >= mtk_btag_pidlog_max_entry())
@@ -878,6 +885,9 @@ void mtk_btag_page_pidlog_set(struct page *p, short pid)
 {
 	struct page_pidlogger *ppl;
 	unsigned long idx;
+
+	if (!btag_pagelogger_enabled)
+		return;
 
 	/* we do lockless operation here to favor performance */
 	idx = mtk_btag_pidlog_index(p);
@@ -894,7 +904,8 @@ static void btag_trace_block_bio_queue(void *data, struct bio *bio)
 	short pid = current->pid;
 	int type;
 
-	if (unlikely(!mtk_btag_pagelogger) || !bio)
+	if (unlikely(!btag_pagelogger_enabled) ||
+	    unlikely(!mtk_btag_pagelogger) || !bio)
 		return;
 
 	if (bio_op(bio) != REQ_OP_READ && bio_op(bio) != REQ_OP_WRITE)
@@ -927,7 +938,8 @@ static void btag_trace_writeback_dirty_folio(void *data,
 	 * To get real requester of this page, we shall keep it
 	 * before writeback takes over.
 	 */
-	if (unlikely(!mtk_btag_pagelogger) || unlikely(!folio))
+	if (unlikely(!btag_pagelogger_enabled) ||
+	    unlikely(!mtk_btag_pagelogger) || unlikely(!folio))
 		return;
 
 	pid = mtk_btag_is_top_task(current) ? -pid : pid;
