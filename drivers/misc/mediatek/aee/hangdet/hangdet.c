@@ -165,6 +165,16 @@ static struct kprobe kp_clockevents_exchange_device = {
 	.pre_handler = clockevents_exchange_device_pre,
 };
 
+/*
+ * The hrtimer/clockevent kprobes only fill the sleep history that is
+ * printed after a hang is detected; they do not take part in detection.
+ * A kprobe trap on hrtimer_start_range_ns is paid for every timer arm on
+ * every CPU, so keep the history off unless someone is debugging a hang.
+ */
+static bool hangdet_hrtimer_history;
+module_param_named(hrtimer_history, hangdet_hrtimer_history, bool, 0644);
+MODULE_PARM_DESC(hrtimer_history, "Record hrtimer sleep history for hang dumps (default 0)");
+
 #if IS_ENABLED(CONFIG_MTK_IRQ_MONITOR_DEBUG) && IS_ENABLED(CONFIG_MTK_AEE_FEATURE)
 #define USLEEP_RANGE_HIS_ARRAY_SIZE (50)
 #define BURST_HRTIMER_HIS_ARRAY_SIZE (50)
@@ -1754,19 +1764,21 @@ static int __init hangdet_init(void)
 #endif
 
 #if IS_ENABLED(CONFIG_ARM64)
-	res = register_kprobe(&kp_hrtimer_start_range_ns);
-	if (res < 0)
-		pr_info("kp_hrtimer_start_range_ns kprobe failed %d\n", res);
-	else
-		pr_info("Planted kprobe at %llx for hrtimer_start_range_ns\n",
-			(unsigned long long) kp_hrtimer_start_range_ns.addr);
+	if (hangdet_hrtimer_history) {
+		res = register_kprobe(&kp_hrtimer_start_range_ns);
+		if (res < 0)
+			pr_info("kp_hrtimer_start_range_ns kprobe failed %d\n", res);
+		else
+			pr_info("Planted kprobe at %llx for hrtimer_start_range_ns\n",
+				(unsigned long long) kp_hrtimer_start_range_ns.addr);
 
-	res = register_kprobe(&kp_clockevents_exchange_device);
-	if (res < 0)
-		pr_info("kp_clockevents_exchange_device kprobe failed %d\n", res);
-	else
-		pr_info("Planted kprobe at %llx for hrtimer_start_range_ns\n",
-			(unsigned long long) kp_clockevents_exchange_device.addr);
+		res = register_kprobe(&kp_clockevents_exchange_device);
+		if (res < 0)
+			pr_info("kp_clockevents_exchange_device kprobe failed %d\n", res);
+		else
+			pr_info("Planted kprobe at %llx for hrtimer_start_range_ns\n",
+				(unsigned long long) kp_clockevents_exchange_device.addr);
+	}
 
 #if IS_ENABLED(CONFIG_MTK_IRQ_MONITOR_DEBUG) && IS_ENABLED(CONFIG_MTK_AEE_FEATURE)
 	res = register_kprobe(&kp_aee_kernel_warning_api_func);
@@ -1804,8 +1816,10 @@ static void __exit hangdet_exit(void)
 	int i = 0;
 
 #if IS_ENABLED(CONFIG_ARM64)
-	unregister_kprobe(&kp_hrtimer_start_range_ns);
-	unregister_kprobe(&kp_clockevents_exchange_device);
+	if (hangdet_hrtimer_history) {
+		unregister_kprobe(&kp_hrtimer_start_range_ns);
+		unregister_kprobe(&kp_clockevents_exchange_device);
+	}
 #if IS_ENABLED(CONFIG_MTK_IRQ_MONITOR_DEBUG) && IS_ENABLED(CONFIG_MTK_AEE_FEATURE)
 	unregister_kprobe(&kp_aee_kernel_warning_api_func);
 	unregister_kprobe(&kp_usleep_range_state);
