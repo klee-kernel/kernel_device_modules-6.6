@@ -83,6 +83,8 @@ EXPORT_SYMBOL(fpsgo_notify_fbt_is_boost_fp);
 
 /* runnable_boost_enable ctrl */
 static bool runnable_boost_enable = DEFAULT_RUNNABLE_BOOST;
+module_param_named(runnable_boost, runnable_boost_enable, bool, 0644);
+MODULE_PARM_DESC(runnable_boost, "Enable runnable_avg boosting in cpu_util (default 1)");
 
 void set_runnable_boost_enable(bool boost_ctrl)
 {
@@ -98,7 +100,7 @@ EXPORT_SYMBOL(unset_runnable_boost_enable);
 
 inline bool is_runnable_boost_enable(void)
 {
-	return runnable_boost_enable;
+	return READ_ONCE(runnable_boost_enable);
 }
 EXPORT_SYMBOL(is_runnable_boost_enable);
 
