@@ -172,7 +172,7 @@ static struct kprobe kp_clockevents_exchange_device = {
  * every CPU, so keep the history off unless someone is debugging a hang.
  */
 static bool hangdet_hrtimer_history;
-module_param_named(hrtimer_history, hangdet_hrtimer_history, bool, 0644);
+module_param_named(hrtimer_history, hangdet_hrtimer_history, bool, 0444);
 MODULE_PARM_DESC(hrtimer_history, "Record hrtimer sleep history for hang dumps (default 0)");
 
 #if IS_ENABLED(CONFIG_MTK_IRQ_MONITOR_DEBUG) && IS_ENABLED(CONFIG_MTK_AEE_FEATURE)
