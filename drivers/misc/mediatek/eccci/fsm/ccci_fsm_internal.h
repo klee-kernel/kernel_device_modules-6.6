@@ -151,6 +151,7 @@ enum ccci_ipi_op_id {
 #define MD_EX_CCIF_TIMEOUT 10000
 #define MD_EX_REC_OK_TIMEOUT 10000
 #define MD_EX_PASS_TIMEOUT 10000
+#define MD_EE_RESET_GRACE_MS 2000
 #define EE_DONE_TIMEOUT 30 /* s */
 
 

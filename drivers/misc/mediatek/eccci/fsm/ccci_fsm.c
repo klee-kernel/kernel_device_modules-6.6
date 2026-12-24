@@ -499,9 +499,31 @@ static void fsm_routine_exception(struct ccci_fsm_ctl *ctl,
 
 		fsm_broadcast_state(ctl, EXCEPTION);
 		fsm_md_normal_ee_handler(ctl);
+		/* Give the MD WDT a chance to trigger the normal reset path */
+		if (ctl->last_state != CCCI_FSM_STOPPING &&
+		    ccci_port_get_critical_user(CRIT_USR_MDLOG) == 0) {
+			__pm_wakeup_event(ctl->wakelock,
+					jiffies_to_msecs(10 * HZ));
+			msleep(MD_EE_RESET_GRACE_MS);
+		}
 		break;
 	default:
 		break;
+	}
+	/*
+	 * If MD exception handling finished and no MD WDT reset came in,
+	 * reset MD from the AP side instead of leaving it in exception
+	 * state forever. Skip when mdlogger is collecting a dump or a stop
+	 * is already in progress.
+	 */
+	if (reason == EXCEPTION_EE &&
+	    ctl->last_state != CCCI_FSM_STOPPING &&
+	    ctl->md_state == EXCEPTION &&
+	    md_wdt_rec.isr_cnt == md_wdt_rec.routine_cnt &&
+	    ccci_port_get_critical_user(CRIT_USR_MDLOG) == 0) {
+		CCCI_ERROR_LOG(0, FSM,
+			"no MD WDT after EE, force reset MD\n");
+		fsm_monitor_send_message(CCCI_MD_MSG_RESET_REQUEST, 0);
 	}
 	/* 3. always end in exception state */
 	if (cmd)
