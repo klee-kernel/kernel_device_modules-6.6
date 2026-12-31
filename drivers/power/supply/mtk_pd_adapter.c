@@ -561,13 +561,17 @@ static int pd_request_vdm_cmd(struct adapter_device *dev,
 	int active_idx = 0;
 
 	if (in_interrupt()) {
-		int_data = kmalloc(40, GFP_ATOMIC);
-		vdm_data = kmalloc(sizeof(*vdm_data), GFP_ATOMIC);
+		int_data = kzalloc(40, GFP_ATOMIC);
+		vdm_data = kzalloc(sizeof(*vdm_data), GFP_ATOMIC);
 		pr_info("%s: kmalloc atomic ok.\n", __func__);
 	} else {
-		int_data = kmalloc(40, GFP_KERNEL);
-		vdm_data = kmalloc(sizeof(*vdm_data), GFP_KERNEL);
+		int_data = kzalloc(40, GFP_KERNEL);
+		vdm_data = kzalloc(sizeof(*vdm_data), GFP_KERNEL);
 		pr_info("%s: kmalloc kernel ok.\n", __func__);
+	}
+	if (int_data == NULL || vdm_data == NULL) {
+		rc = -ENOMEM;
+		goto done;
 	}
 	memset(int_data, 0, 40);
 
@@ -586,6 +590,7 @@ static int pd_request_vdm_cmd(struct adapter_device *dev,
 
 	vdm_hdr = VDM_HDR(info->adapter->adapter_svid, USBPD_VDM_REQUEST, cmd);
 	vdm_data->wait_resp = true;
+	vdm_data->cable = false;
 	vdm_data->data[0] = vdm_hdr;
 
 	switch (cmd) {
